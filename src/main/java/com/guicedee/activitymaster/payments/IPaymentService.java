@@ -10,8 +10,28 @@ import static com.guicedee.activitymaster.payments.PaymentModels.*;
 
 /** Caller owns the stateless transaction and must await commit before returning success. */
 public interface IPaymentService<J extends IPaymentService<J>> {
-    Uni<Attempt> prepare(Mutiny.StatelessSession session, ISystems<?, ?> system, WalletIdentity identity, Route route, Deposit deposit);
-    Uni<Attempt> get(Mutiny.StatelessSession session, ISystems<?, ?> system, WalletIdentity identity, Route route, UUID id);
-    Uni<Attempt> bind(Mutiny.StatelessSession session, ISystems<?, ?> system, WalletIdentity identity, Route route, UUID id, String reference);
-    Uni<Receipt> confirm(Mutiny.StatelessSession session, ISystems<?, ?> system, WalletIdentity identity, Route route, Confirmation confirmation);
+    Uni<Attempt> prepare(
+            Mutiny.StatelessSession session,
+            ISystems<?, ?> system,
+            WalletIdentity identity,
+            Route route,
+            Deposit deposit);
+
+    Uni<Attempt> get(
+            Mutiny.StatelessSession session, ISystems<?, ?> system, WalletIdentity identity, Route route, UUID id);
+
+    Uni<Attempt> bind(
+            Mutiny.StatelessSession session,
+            ISystems<?, ?> system,
+            WalletIdentity identity,
+            Route route,
+            UUID id,
+            String reference);
+
+    Uni<Receipt> confirm(
+            Mutiny.StatelessSession session,
+            ISystems<?, ?> system,
+            WalletIdentity identity,
+            Route route,
+            Confirmation confirmation);
 }

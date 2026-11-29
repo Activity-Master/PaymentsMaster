@@ -6,7 +6,10 @@ import com.google.inject.ImplementedBy;
 @ImplementedBy(PaymentGateways.Deny.class)
 public interface PaymentGateways {
     PaymentGateway require(String gateway);
+
     final class Deny implements PaymentGateways {
-        public PaymentGateway require(String gateway) { throw new SecurityException("Payment gateway not configured"); }
+        public PaymentGateway require(String gateway) {
+            throw new SecurityException("Payment gateway not configured");
+        }
     }
 }

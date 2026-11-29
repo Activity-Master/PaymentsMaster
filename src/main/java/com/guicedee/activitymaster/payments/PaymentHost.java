@@ -9,10 +9,20 @@ import static com.guicedee.activitymaster.payments.PaymentModels.*;
 @ImplementedBy(PaymentHost.Deny.class)
 public interface PaymentHost {
     Uni<Route> route(WalletIdentity identity, Deposit request);
+
     Uni<WalletIdentity> currentActor(Attempt attempt);
+
     final class Deny implements PaymentHost {
-        public Uni<Route> route(WalletIdentity identity, Deposit request) { return denied(); }
-        public Uni<WalletIdentity> currentActor(Attempt attempt) { return denied(); }
-        private static <T> Uni<T> denied() { return Uni.createFrom().failure(new SecurityException("Payment host binding required")); }
+        public Uni<Route> route(WalletIdentity identity, Deposit request) {
+            return denied();
+        }
+
+        public Uni<WalletIdentity> currentActor(Attempt attempt) {
+            return denied();
+        }
+
+        private static <T> Uni<T> denied() {
+            return Uni.createFrom().failure(new SecurityException("Payment host binding required"));
+        }
     }
 }
