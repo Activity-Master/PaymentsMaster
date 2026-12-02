@@ -71,7 +71,7 @@ class PaymentIntegrationTest {
             sql("CREATE UNIQUE INDEX wallet_test_" + parts[0].replace('.', '_') + " ON " + parts[0] + "(" + parts[1]
                     + ")");
         }
-        for (String name : List.of("transactions.sql")) {
+        for (String name : List.of("16.transactions.sql")) {
             try (var module = ModuleLayer.boot()
                             .configuration()
                             .findModule("com.guicedee.activitymaster.fsdm")

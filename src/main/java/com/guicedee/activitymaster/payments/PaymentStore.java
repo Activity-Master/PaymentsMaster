@@ -44,11 +44,9 @@ final class PaymentStore {
     Uni<Attempt> create(
             Mutiny.StatelessSession session, ISystems<?, ?> system, WalletIdentity identity, Attempt attempt) {
         return PaymentRows.lock(session, attempt.id())
-                .chain(() -> session.createNativeQuery("select eventid from event.event where eventid=:id", UUID.class)
-                        .setParameter("id", attempt.id())
-                        .getResultList())
+                .chain(() -> new Event().builder(session).find(attempt.id()).exists())
                 .chain(existing -> {
-                    if (!existing.isEmpty())
+                    if (existing)
                         return load(session, system, attempt.id(), true)
                                 .invoke(saved -> {
                                     if (!saved.actor().equals(attempt.actor())
