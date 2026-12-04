@@ -1,0 +1,34 @@
+{
+  "reflection": [
+    {
+      "type": "com.guicedee.activitymaster.payments.PaymentService",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.guicedee.activitymaster.wallet.IWalletService",
+            "com.guicedee.activitymaster.fsdm.client.services.ISystemsService"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.guicedee.activitymaster.payments.PaymentSystem",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.guicedee.activitymaster.payments.PaymentSystemInstall",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    }
+  ]
+}

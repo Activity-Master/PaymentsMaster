@@ -1,5 +1,6 @@
 package com.guicedee.activitymaster.payments.test;
 
+import com.guicedee.activitymaster.fsdm.db.FsdmSchema;
 import com.guicedee.activitymaster.payments.*;
 import com.guicedee.activitymaster.ScopedFsdmFixture;
 import com.guicedee.activitymaster.wallet.*;
@@ -17,6 +18,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.images.builder.Transferable;
 import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.Mac;
@@ -72,15 +74,8 @@ class PaymentIntegrationTest {
                     + ")");
         }
         for (String name : List.of("16.transactions.sql")) {
-            try (var module = ModuleLayer.boot()
-                            .configuration()
-                            .findModule("com.guicedee.activitymaster.fsdm")
-                            .orElseThrow()
-                            .reference()
-                            .open();
-                    var script = module.open("db/" + name).orElseThrow()) {
-                postgres.copyFileToContainer(Transferable.of(script.readAllBytes()), "/tmp/" + name);
-            }
+            byte[] script = FsdmSchema.read(name).getBytes(StandardCharsets.UTF_8);
+            postgres.copyFileToContainer(Transferable.of(script), "/tmp/" + name);
             var result = postgres.execInContainer(
                     "psql",
                     "-v",
@@ -94,10 +89,12 @@ class PaymentIntegrationTest {
             assertEquals(0, result.getExitCode(), result.getStderr());
         }
         ActivityMasterConfiguration.get().setApplicationEnterpriseName(ENTERPRISE);
-        IGuiceContext.instance();
+        var context = IGuiceContext.instance();
+        context.inject();
+        context.getLoadingFinished().toCompletionStage().toCompletableFuture().get(3, TimeUnit.MINUTES);
         factory = IGuiceContext.get(Key.get(Mutiny.SessionFactory.class, Names.named("ActivityMaster-Test")));
         IEnterpriseService<?> enterprises = IGuiceContext.get(IEnterpriseService.class);
-        await(factory.withStatelessTransaction(session -> enterprises
+        factory.withStatelessTransaction(session -> enterprises
                 .getEnterprise(session, ENTERPRISE)
                 .onFailure()
                 .recoverWithUni(failure -> {
@@ -106,7 +103,7 @@ class PaymentIntegrationTest {
                     enterprise.setDescription("Wallet integration fixture");
                     return enterprises.createNewEnterprise(session, enterprise);
                 })
-                .replaceWithVoid()));
+                .replaceWithVoid()).await().atMost(Duration.ofMinutes(3));
         await(factory.withStatelessSession(
                 session -> enterprises.startNewEnterprise(session, ENTERPRISE, "admin", "adminadmin!@")));
         sql("CREATE EXTENSION IF NOT EXISTS pg_stat_statements");
@@ -250,6 +247,9 @@ class PaymentIntegrationTest {
 
     @AfterAll
     void writeQueryPerformance() throws Exception {
+        if (payments == null) {
+            return; // Setup failed before the workload and its query statistics were available.
+        }
         writeQueryStats("payments-postgres-queries.csv");
         Path directory = Path.of("target", "performance");
         Files.createDirectories(directory);
