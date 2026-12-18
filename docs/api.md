@@ -142,3 +142,24 @@ built shared dependencies. Client/core/wallet/payment artifacts and the BOM were
 installed locally. No live host service, provider account, callback route or production
 database was configured or verified. External payout/refund/reservation workflows
 remain outside this inbound-payment module implementation.
+
+## Subscription settlement value contract
+
+`SubscriptionSettlement.confirmedCash` is a pure provider-neutral projection
+for an adapter that has already verified final settlement. Its identity is
+enterprise, provider, merchant, test/live mode and canonical settlement
+reference. The invoice reference is attribution, not the identity: two
+distinct partial settlements of one invoice remain distinct. A repeated
+identity with conflicting facts must fail or be reconciled atomically by
+the eventual repository, never overwrite the first fact. Zero produces no
+cash fact. Neither this value contract nor a paid-invoice status initiates
+a Wallet movement.
+
+This package does not yet expose a subscription persistence operation.
+An authorized host-side writer, FSDM storage, replay/conflict integration
+tests and customer projection are separate from the existing Wallet deposit
+flow. No live provider or database is involved in the value tests.
+
+~~~sh
+mvn -o -nsu -Dfmt.skip=true -Dtest=SubscriptionSettlementTest,PaymentContractTest test
+~~~
