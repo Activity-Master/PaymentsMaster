@@ -31,6 +31,7 @@ public final class PaymentSystemInstall implements ISystemUpdate {
                                                 token)
                                         .chain(() -> FsdmBehaviorTaxonomy.ensure(session, system, token))
                                         .chain(() -> events.createEventType(session, "Payment Attempt", system, token))
+                                        .chain(() -> events.createEventType(session, "Subscription Cash", system, token))
                                         .chain(() -> {
                                             Uni<Void> chain = Uni.createFrom().voidItem();
                                             for (var entry : PaymentStore.TAXONOMY.entrySet()) {

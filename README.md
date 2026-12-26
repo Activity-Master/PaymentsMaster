@@ -51,3 +51,23 @@ append-only through the service; settlement status derives from its movement lin
 
 The provider-neutral host API is implemented. A consuming host must supply verified
 identity, authorized merchant routing and a concrete provider adapter before activation.
+
+## Subscription cash
+
+A trusted provider adapter calls `IPaymentService.recordSubscriptionCash` only
+after verifying a positive settlement. Supply a freshly authorized actor,
+the configured payment behavior provider and a SubscriptionSettlement.CashFact
+in a stateless transaction. Await commit before acknowledging success. The
+returned operation UUID identifies one enterprise, gateway, merchant, mode
+and settlement reference. Replays require the same immutable terms and current
+row access. Distinct settlement references can share an invoice.
+
+The Payment Master installation update provisions Subscription Cash events and
+their classifications. Existing installations require that taxonomy before use.
+The flow checks payment.confirm and actor scope, records the invoice reference
+and creates no wallet movement. Zero-due invoices, entitlement and invoice
+lifecycle remain separate. The host owns verification and merchant routing.
+
+Run `mvn test -Dfmt.skip=true` with JDK 25, Maven 4 and Docker. PaymentIntegrationTest
+uses disposable PostgreSQL for replay, partial settlement, conflicts and the
+existing inbound payment suite. No external gateway credentials are needed.

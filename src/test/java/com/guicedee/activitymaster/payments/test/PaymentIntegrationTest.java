@@ -220,6 +220,24 @@ class PaymentIntegrationTest {
                                 }))));
     }
 
+    private UUID cash(String reference, String amount) {
+        var scope = new SubscriptionSettlement.Scope(identity.enterpriseId(), "gateway", "merchant", SubscriptionSettlement.Mode.TEST);
+        var fact = new SubscriptionSettlement.CashFact(new SubscriptionSettlement.Identity(scope, reference),
+                identity.partyId(), "invoice", amount, "USD");
+        return await(SessionUtils.withActivityMaster(ENTERPRISE, PaymentSystem.NAME,
+                t -> IGuiceContext.get(PaymentService.class).recordSubscriptionCash(
+                        t.getItem1(), t.getItem3(), identity, "payments", fact)));
+    }
+
+    @Test
+    void subscriptionCashIsAppendOnlyAndDistinctFromDeposits() {
+        var id = cash("part-one", "1.00");
+        assertEquals(id, cash("part-one", "1"));
+        assertNotEquals(id, cash("part-two", "1"));
+        assertThrows(IllegalStateException.class, () -> cash("part-one", "2"));
+        assertEquals(id, cash("part-one", "1"));
+    }
+
     @Test
     void administratorCanDisablePaymentAccessToTheWalletPlugin() {
         UUID operation = UUID.randomUUID();

@@ -31,15 +31,69 @@ final class PaymentStore {
                     "PaymentAmount",
                     "PaymentUnit",
                     "PaymentProviderReference",
-                    "PaymentReferenceKey"),
+                    "PaymentReferenceKey",
+                    "SubscriptionMode",
+                    "SubscriptionInvoice"),
             EventXEventType,
-            List.of("PaymentAttemptType"),
+            List.of("PaymentAttemptType", "SubscriptionCashType"),
             EventXInvolvedParty,
             List.of("PaymentActor", "PaymentMerchant", "PaymentProcessor"),
             EventXArrangement,
             List.of("PaymentClearing", "PaymentDestination"),
             EventXEvent,
             List.of("PaymentSettlement"));
+
+    Uni<UUID> recordCash(Mutiny.StatelessSession session, ISystems<?, ?> system, WalletIdentity actor,
+                         String provider, SubscriptionSettlement.CashFact fact) {
+        var key = fact.identity();
+        var scope = key.scope();
+        UUID id = UUID.nameUUIDFromBytes(String.join("\n", "subscription-cash", scope.enterprise().toString(),
+                scope.provider(), scope.merchant(), scope.mode().name(), key.settlementReference())
+                .getBytes(StandardCharsets.UTF_8));
+        Map<String,String> terms = Map.of(
+                "PaymentGateway", scope.provider(), "PaymentMerchantAccount", scope.merchant(),
+                "SubscriptionMode", scope.mode().name(), "PaymentProviderReference", key.settlementReference(),
+                "SubscriptionInvoice", fact.invoiceReference(), "PaymentAmount", fact.amount(),
+                "PaymentUnit", fact.currency(), "PaymentProvider", provider,
+                "PaymentRealm", actor.context().realm().name(), "PaymentContextOwner", actor.context().ownerId().toString());
+        Event event = new Event().setId(id);
+        return PaymentRows.lock(session, id)
+                .chain(() -> event.builder(session).find(id).exists())
+                .chain(exists -> {
+                    if (!exists) {
+                        Uni<Void> writes = PaymentRows.persist(session, event, system, actor)
+                                .chain(saved -> type(session, system, actor, saved, "Subscription Cash", "SubscriptionCashType"))
+                                .chain(() -> party(session, system, actor, id, "PaymentActor", actor.partyId()));
+                        for (var term : terms.entrySet())
+                            writes = writes.chain(() -> classify(session, system, actor, id, term.getKey(), term.getValue()));
+                        return writes.replaceWith(id);
+                    }
+                    return event.canRead(session, system, actor.tokens()).chain(PaymentRows::require)
+                            .chain(() -> readableLinks(session, system, actor, id, "eventxclassification", EventXClassification::new))
+                            .chain(() -> readableLinks(session, system, actor, id, "eventxinvolvedparty", EventXInvolvedParty::new))
+                            .chain(() -> readableLinks(session, system, actor, id, "eventxeventtype", EventXEventType::new))
+                            .chain(() -> links(session, system, id, "eventxeventtype", "eventtypeid", "EventXEventType"))
+                            .chain(rows -> session.createNativeQuery("""
+                                    select e.eventid from event.event e join dbo.activeflag f on f.activeflagid=e.activeflagid
+                                    join event.eventtype t on t.enterpriseid=e.enterpriseid and t.systemid=e.systemid
+                                    where e.eventid=:id and e.enterpriseid=:enterprise and e.systemid=:system
+                                    and f.allowaccess=1 and e.effectivefromdate<=statement_timestamp()
+                                    and e.effectivetodate>statement_timestamp() and t.eventtypeid=:type
+                                    and t.eventtypename='Subscription Cash'
+                                    """, UUID.class).setParameter("id", id).setParameter("enterprise", scope.enterprise())
+                                    .setParameter("system", system.getId()).setParameter("type", requiredId(rows, "SubscriptionCashType"))
+                                    .getResultList())
+                            .chain(rows -> PaymentRows.require(rows.size() == 1))
+                            .chain(() -> links(session, system, id, "eventxinvolvedparty", "involvedpartyid", "EventXInvolvedParty"))
+                            .chain(rows -> PaymentRows.require(actor.partyId().equals(requiredId(rows, "PaymentActor"))))
+                            .chain(() -> links(session, system, id, "eventxclassification", "value", "EventXClassification"))
+                            .invoke(rows -> {
+                                if (rows.size() != terms.size() || terms.entrySet().stream()
+                                        .anyMatch(term -> !term.getValue().equals(required(rows, term.getKey()))))
+                                    throw new IllegalStateException("Conflicting subscription settlement");
+                            }).replaceWith(id);
+                });
+    }
 
     Uni<Attempt> create(
             Mutiny.StatelessSession session, ISystems<?, ?> system, WalletIdentity identity, Attempt attempt) {
@@ -274,13 +328,19 @@ final class PaymentStore {
 
     private Uni<Void> type(
             Mutiny.StatelessSession session, ISystems<?, ?> system, WalletIdentity identity, Event event) {
+        return type(session, system, identity, event, "Payment Attempt", "PaymentAttemptType");
+    }
+
+    private Uni<Void> type(Mutiny.StatelessSession session, ISystems<?, ?> system, WalletIdentity identity,
+                           Event event, String name, String roleName) {
         return session.createNativeQuery(
-                        "select eventtypeid from event.eventtype where eventtypename='Payment Attempt' and enterpriseid=:enterprise and systemid=:system",
+                        "select eventtypeid from event.eventtype where eventtypename=:name and enterpriseid=:enterprise and systemid=:system",
                         UUID.class)
+                .setParameter("name", name)
                 .setParameter("enterprise", system.getEnterprise().getId())
                 .setParameter("system", system.getId())
                 .getSingleResult()
-                .chain(type -> PaymentRows.role(session, system, "PaymentAttemptType", "EventXEventType")
+                .chain(type -> PaymentRows.role(session, system, roleName, "EventXEventType")
                         .chain(role -> {
                             EventXEventType link =
                                     new EventXEventType().setEventID(event).setEventTypeID(new EventType().setId(type));

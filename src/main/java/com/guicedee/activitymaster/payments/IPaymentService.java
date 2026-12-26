@@ -10,6 +10,9 @@ import static com.guicedee.activitymaster.payments.PaymentModels.*;
 
 /** Caller owns the stateless transaction and must await commit before returning success. */
 public interface IPaymentService<J extends IPaymentService<J>> {
+    Uni<UUID> recordSubscriptionCash(Mutiny.StatelessSession session, ISystems<?, ?> system,
+            WalletIdentity identity, String provider, SubscriptionSettlement.CashFact fact);
+
     Uni<Attempt> prepare(
             Mutiny.StatelessSession session,
             ISystems<?, ?> system,

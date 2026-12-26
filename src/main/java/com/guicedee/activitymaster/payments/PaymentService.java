@@ -23,6 +23,18 @@ public final class PaymentService implements IPaymentService<PaymentService> {
         this.systems = systems;
     }
 
+    @Override
+    public Uni<UUID> recordSubscriptionCash(Mutiny.StatelessSession session, ISystems<?, ?> system,
+            WalletIdentity identity, String provider, SubscriptionSettlement.CashFact fact) {
+        requireTransaction(session);
+        if (!identity.enterpriseId().equals(fact.identity().scope().enterprise())
+                || !identity.partyId().equals(fact.billingParty()))
+            return Uni.createFrom().failure(new SecurityException("Subscription scope denied"));
+        PaymentModels.identifier(provider);
+        return access.check(session, system, identity, provider, "payment.confirm")
+                .chain(() -> store.recordCash(session, system, identity, provider, fact));
+    }
+
     public Uni<Attempt> prepare(
             Mutiny.StatelessSession session,
             ISystems<?, ?> system,
